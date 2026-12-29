@@ -36,6 +36,34 @@ jobs:
         run: npm install
       - name: Generate Android native project
         run: npx expo prebuild --platform android --no-install
+      - name: Inspect generated Android bundle configuration
+        run: |
+          mkdir -p native-diagnostics
+          for file in \
+            android/app/src/main/java/com/radpa/mobile/MainApplication.kt \
+            android/app/src/main/java/com/radpa/mobile/MainActivity.kt \
+            android/app/build.gradle \
+            android/app/src/main/AndroidManifest.xml \
+            android/settings.gradle \
+            android/gradle.properties; do
+            if [ -f "$file" ]; then
+              name=$(basename "$file")
+              echo "===== $file =====" >> "native-diagnostics/$name.txt"
+              cat "$file" >> "native-diagnostics/$name.txt"
+              echo >> "native-diagnostics/$name.txt"
+            fi
+          done
+          echo "===== bundle assets in generated project =====" > native-diagnostics/bundle-paths.txt
+          find android -type f \( -name 'index.android.bundle' -o -name '*.bundle' \) -print >> native-diagnostics/bundle-paths.txt
+          echo "===== expo and react native config =====" >> native-diagnostics/bundle-paths.txt
+          grep -R -n -E 'bundleAssetName|bundleInRelease|entryFile|EXPO_USE_METRO_WORKSPACE_ROOT' android/app android/gradle.properties 2>/dev/null >> native-diagnostics/bundle-paths.txt || true
+      - name: Upload native diagnostics
+        uses: actions/upload-artifact@v4
+        with:
+          name: radpa-native-diagnostics
+          path: native-diagnostics/
+          if-no-files-found: error
+          retention-days: 7
       - name: Build standalone release APK
         run: |
           cd android
