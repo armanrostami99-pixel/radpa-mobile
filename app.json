@@ -3,7 +3,7 @@
     "name": "ردپا",
     "slug": "radpa-mobile",
     "owner": "armanrostami99s-team",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "scheme": "radpa",
@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "com.radpa.mobile",
-      "versionCode": 2,
+      "versionCode": 3,
       "predictiveBackGestureEnabled": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/site-hero.png",
