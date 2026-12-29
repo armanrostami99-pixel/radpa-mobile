@@ -118,20 +118,24 @@ export default function App() {
       <View style={s.hero}>
         <Image source={require("./assets/site-hero.png")} style={s.heroArt}/>
         <View style={s.heroContent}>
-          <Text style={s.eyebrow}>همراهی برای پیدا شدن</Text>
-          <Text style={s.heroTitle}>ردپا؛ راهی برای{'\n'}پیدا کردن و پیدا شدن.</Text>
-          <Text style={s.heroSub}>حیوان گمشده‌ات را ثبت کن یا برای حیوانی که پیدا کرده‌ای آگهی بگذار.</Text>
-          <Pressable style={s.heroButton} onPress={()=>setTab('post')}><Text style={s.heroButtonText}>ثبت آگهی جدید  ←</Text></Pressable>
+          <Text style={s.eyebrow}>ردپا؛ راهی برای پیدا کردن و پیدا شدن</Text>
+          <Text style={s.heroTitle}>شاید همین‌جا، کسی منتظر پیدا شدن است.</Text>
+          <Text style={s.heroSub}>آگهی‌ها را ببین یا خبر تازه‌ای ثبت کن.</Text>
+          <Pressable style={s.heroButton} onPress={()=>setTab('post')}><Text style={s.heroButtonText}>＋ ثبت آگهی جدید</Text></Pressable>
         </View>
       </View>
       <View style={s.listHeader}><Text style={s.sectionTitle}>آگهی‌های تازه</Text><Text style={s.muted}>{ads.length} آگهی</Text></View>
       <TextInput value={search} onChangeText={setSearch} onSubmitEditing={()=>loadAds(1)} placeholder="جست‌وجوی حیوان، نام یا شهر..." placeholderTextColor="#98A49F" style={s.search} textAlign="right" returnKeyType="search"/>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
-        {[['ALL','همه'],['LOST','گمشده'],['FOUND','پیدا شده'],['SIGHTED','دیده‌شده']].map(([v,l])=><Chip key={v} label={l} active={kind===v} onPress={()=>setKind(v)}/>)}
-      </ScrollView>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
-        {[['ALL','همه حیوانات'],['DOG','سگ'],['CAT','گربه'],['BIRD','پرنده'],['OTHER','سایر']].map(([v,l])=><Chip key={v} label={l} active={category===v} onPress={()=>setCategory(v)}/>)}
-      </ScrollView>
+      <View style={s.filterPanel}>
+        <View style={s.filterHeading}><Text style={s.filterLabel}>نوع آگهی</Text><Pressable onPress={()=>{setKind('ALL');setCategory('ALL');setSearch('');}}><Text style={s.resetText}>حذف فیلترها</Text></Pressable></View>
+        <View style={s.filterRow}>
+          {[['ALL','همه'],['LOST','گمشده'],['FOUND','پیدا شده'],['SIGHTED','دیده‌شده']].map(([v,l])=><Chip key={v} label={l} active={kind===v} onPress={()=>setKind(v)}/>)}
+        </View>
+        <Text style={s.filterLabel}>دسته حیوان</Text>
+        <View style={s.filterRow}>
+          {[['ALL','همه حیوانات'],['DOG','سگ'],['CAT','گربه'],['BIRD','پرنده'],['OTHER','سایر']].map(([v,l])=><Chip key={v} label={l} active={category===v} onPress={()=>setCategory(v)}/>)}
+        </View>
+      </View>
       {loading ? <ActivityIndicator color={palette.green} style={{marginTop:30}}/> :
         <FlatList data={ads} keyExtractor={a=>a.id} contentContainerStyle={s.list}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{setRefreshing(true);loadAds(1);}} tintColor={palette.green}/>}
@@ -277,13 +281,13 @@ const s=StyleSheet.create({
   brand:{fontSize:30,fontWeight:'900',color:palette.green,textAlign:'right'},tagline:{fontSize:11,color:palette.muted,textAlign:'right',marginTop:1},
   logo:{width:52,height:52,borderRadius:18,backgroundColor:'#FFF0DF',borderWidth:1,borderColor:'#F2DDC7',alignItems:'center',justifyContent:'center',overflow:'hidden'},logoImage:{width:48,height:48,resizeMode:'contain'},
   notice:{marginHorizontal:16,padding:10,backgroundColor:'#FFF2E7',borderRadius:10},noticeText:{textAlign:'right',color:'#9B5B2A'},
-  hero:{marginHorizontal:16,marginTop:4,marginBottom:14,minHeight:224,padding:17,borderRadius:25,backgroundColor:'#FFF0D9',borderWidth:1,borderColor:'#F3E2CA',overflow:'hidden',justifyContent:'center'},heroArt:{position:'absolute',left:-8,bottom:0,width:'48%',height:'100%',resizeMode:'contain'},heroContent:{width:'68%',alignSelf:'flex-end'},eyebrow:{color:palette.dark,textAlign:'right',fontSize:11,fontWeight:'800',backgroundColor:'#E3F6F2',overflow:'hidden',paddingHorizontal:9,paddingVertical:4,borderRadius:20,alignSelf:'flex-end'},
-  heroTitle:{fontSize:21,lineHeight:30,fontWeight:'900',color:palette.ink,textAlign:'right',marginTop:8},heroSub:{fontSize:11,lineHeight:19,color:palette.muted,textAlign:'right',marginTop:7},
-  heroButton:{alignSelf:'flex-end',marginTop:12,backgroundColor:palette.orange,paddingVertical:10,paddingHorizontal:14,borderRadius:12},heroButtonText:{color:palette.white,fontWeight:'800'},
+  hero:{marginHorizontal:16,marginTop:2,marginBottom:9,height:126,paddingHorizontal:13,paddingVertical:9,borderRadius:21,backgroundColor:'#FFF0D9',borderWidth:1,borderColor:'#F3E2CA',overflow:'hidden',justifyContent:'center'},heroArt:{position:'absolute',left:-8,bottom:-5,width:'30%',height:'112%',resizeMode:'contain'},heroContent:{width:'76%',alignSelf:'flex-end'},eyebrow:{color:palette.dark,textAlign:'right',fontSize:9,fontWeight:'900',backgroundColor:'#E3F6F2',overflow:'hidden',paddingHorizontal:8,paddingVertical:3,borderRadius:16,alignSelf:'flex-end'},
+  heroTitle:{fontSize:15,lineHeight:21,fontWeight:'900',color:palette.ink,textAlign:'right',marginTop:4},heroSub:{fontSize:10,lineHeight:15,color:palette.muted,textAlign:'right',marginTop:3},
+  heroButton:{alignSelf:'flex-end',marginTop:6,backgroundColor:palette.orange,paddingVertical:6,paddingHorizontal:10,borderRadius:9},heroButtonText:{fontSize:10,color:palette.white,fontWeight:'900'},
   listHeader:{paddingHorizontal:20,flexDirection:'row',justifyContent:'space-between',alignItems:'center'},sectionTitle:{fontSize:20,fontWeight:'900',color:palette.ink,textAlign:'right',marginHorizontal:18,marginTop:10},
   muted:{fontSize:11,color:palette.muted,textAlign:'right'},search:{marginHorizontal:16,marginTop:10,marginBottom:5,paddingHorizontal:15,paddingVertical:13,backgroundColor:palette.white,borderColor:palette.line,borderWidth:1,borderRadius:16,color:palette.ink},
-  chips:{paddingHorizontal:14,paddingVertical:6,gap:7,alignItems:'center'},chip:{paddingHorizontal:13,paddingVertical:8,borderRadius:20,borderWidth:1,borderColor:palette.line,backgroundColor:palette.white},
-  chipActive:{backgroundColor:palette.mint,borderColor:'#B7D7C8'},chipText:{fontSize:11,color:palette.muted},chipTextActive:{color:palette.green,fontWeight:'800'},
+  filterPanel:{marginHorizontal:15,marginTop:4,marginBottom:7,paddingHorizontal:11,paddingVertical:8,borderRadius:15,backgroundColor:'#FFFDF9',borderWidth:1,borderColor:'#EEE5DA'},filterHeading:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},filterLabel:{fontSize:11,fontWeight:'900',color:palette.ink,textAlign:'right',marginBottom:3},resetText:{fontSize:10,color:palette.dark,fontWeight:'800'},filterRow:{flexDirection:'row',flexWrap:'wrap',justifyContent:'flex-start',gap:6,marginBottom:6},chips:{paddingHorizontal:14,paddingVertical:6,gap:7,alignItems:'center'},chip:{paddingHorizontal:13,paddingVertical:8,borderRadius:20,borderWidth:1,borderColor:'#E6DCCF',backgroundColor:'#FFFFFF',minHeight:32,justifyContent:'center'},
+  chipActive:{backgroundColor:'#DDF4EF',borderColor:'#62BFB1'},chipText:{fontSize:11,color:'#4D4A46',fontWeight:'700'},chipTextActive:{color:'#087F76',fontWeight:'900'},
   list:{paddingHorizontal:15,paddingTop:6,paddingBottom:12},adCard:{flexDirection:'row',backgroundColor:palette.white,borderRadius:19,borderWidth:1,borderColor:palette.line,overflow:'hidden',marginBottom:12,minHeight:122,shadowColor:'#342414',shadowOpacity:.05,shadowRadius:9,elevation:2},
   adImage:{width:116,height:122,backgroundColor:'#F4EEE6'},imagePlaceholder:{alignItems:'center',justifyContent:'center'},adInfo:{flex:1,padding:11,justifyContent:'center'},
   metaRow:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},badge:{color:'#D95E08',backgroundColor:'#FFF0DF',paddingHorizontal:9,paddingVertical:4,borderRadius:8,fontSize:10,fontWeight:'800'},
