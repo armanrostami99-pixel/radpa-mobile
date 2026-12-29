@@ -3,13 +3,13 @@
     "name": "ردپا",
     "slug": "radpa-mobile",
     "owner": "armanrostami99s-team",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "scheme": "radpa",
-    "jsEngine": "jsc",
+    "jsEngine": "hermes",
     "ios": { "supportsTablet": true, "bundleIdentifier": "com.radpa.mobile" },
-    "android": { "package": "com.radpa.mobile", "predictiveBackGestureEnabled": false },
+    "android": { "package": "com.radpa.mobile", "versionCode": 2, "predictiveBackGestureEnabled": false },
     "plugins": [
       "expo-secure-store",
       ["expo-image-picker", {
