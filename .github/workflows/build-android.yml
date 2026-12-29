@@ -36,15 +36,18 @@ jobs:
         run: npm install
       - name: Generate Android native project
         run: npx expo prebuild --platform android --no-install
-      - name: Build installable debug APK
+      - name: Build standalone release APK
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleRelease --no-daemon
+          APK=app/build/outputs/apk/release/app-release.apk
+          test -s "$APK"
+          unzip -l "$APK" | grep -q 'assets/index.android.bundle'
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: radpa-android-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: radpa-android-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
