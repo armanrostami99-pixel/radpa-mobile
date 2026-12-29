@@ -15,6 +15,7 @@ on:
 jobs:
   android-apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - name: Check out source
         uses: actions/checkout@v4
