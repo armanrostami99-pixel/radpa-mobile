@@ -8,16 +8,40 @@
     "userInterfaceStyle": "light",
     "scheme": "radpa",
     "jsEngine": "hermes",
-    "ios": { "supportsTablet": true, "bundleIdentifier": "com.radpa.mobile" },
-    "android": { "package": "com.radpa.mobile", "versionCode": 2, "predictiveBackGestureEnabled": false },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.radpa.mobile"
+    },
+    "android": {
+      "package": "com.radpa.mobile",
+      "versionCode": 2,
+      "predictiveBackGestureEnabled": false,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/site-hero.png",
+        "backgroundColor": "#FFF7ED"
+      }
+    },
     "plugins": [
       "expo-secure-store",
-      ["expo-image-picker", {
-        "photosPermission": "برای افزودن عکس به آگهی‌های ردپا، اجازه دسترسی به تصاویر لازم است.",
-        "cameraPermission": false,
-        "microphonePermission": false
-      }]
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "برای افزودن عکس به آگهی‌های ردپا، اجازه دسترسی به تصاویر لازم است.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ]
     ],
-    "extra": { "eas": { "projectId": "7b80a9dc-c111-4175-aa23-d93ace905f19" } }
+    "extra": {
+      "eas": {
+        "projectId": "7b80a9dc-c111-4175-aa23-d93ace905f19"
+      }
+    },
+    "icon": "./assets/site-hero.png",
+    "splash": {
+      "image": "./assets/site-hero.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FFF7ED"
+    }
   }
 }
