@@ -6,7 +6,7 @@ import * as Crypto from 'expo-crypto';
 
 const API = 'https://radpa-server.onrender.com/api';
 const OWNED_KEY = 'radpa.mobile.owned-ads.v1';
-const palette = { bg:'#F7F8F4', ink:'#172B2A', muted:'#71817D', green:'#16745D', dark:'#105744', mint:'#EAF4EF', white:'#FFFFFF', line:'#E4EAE5', red:'#B94D45' };
+const palette = { bg:'#FFF7ED', ink:'#252525', muted:'#77736E', green:'#12A99B', dark:'#087F76', mint:'#E3F6F2', white:'#FFFDF9', line:'#EEE5DA', red:'#D95E08', orange:'#F47716' };
 type Ad = { id:string; adType:string; status:string; animalCategory:string; animalType:string; animalName?:string|null; description:string; imageUrl?:string|null; imageUrls?:string[]; location:string; seenAt?:string|null; createdAt?:string; expiresAt?:string|null; posterName?:string; contact?:{method:string;phone?:string|null;telegram?:string|null} };
 type Owned = { id:string; token:string };
 const typeLabel:any = { LOST:'گمشده', FOUND:'پیدا شده', SIGHTED:'حیوان دیده‌شده' };
@@ -110,16 +110,19 @@ export default function App() {
     <StatusBar barStyle="dark-content"/>
     <View style={s.header}>
       <View><Text style={s.brand}>ردپا</Text><Text style={s.tagline}>راهی برای پیدا کردن و پیدا شدن</Text></View>
-      <View style={s.logo}><Text style={s.logoText}>رد</Text></View>
+      <View style={s.logo}><Image source={require("./assets/site-hero.png")} style={s.logoImage}/></View>
     </View>
     {notice ? <Pressable onPress={()=>setNotice('')} style={s.notice}><Text style={s.noticeText}>{notice}  ×</Text></Pressable> : null}
 
     {tab==='home' ? <View style={{flex:1}}>
       <View style={s.hero}>
-        <Text style={s.eyebrow}>هیچ ردپایی نباید گم شود</Text>
-        <Text style={s.heroTitle}>شاید همین‌جا، کسی{'\n'}منتظر پیدا شدن است.</Text>
-        <Text style={s.heroSub}>آگهی‌های حیوانات گمشده و پیدا‌شده را ببین یا خبر تازه‌ای ثبت کن.</Text>
-        <Pressable style={s.heroButton} onPress={()=>setTab('post')}><Text style={s.heroButtonText}>ثبت آگهی جدید  ←</Text></Pressable>
+        <Image source={require("./assets/site-hero.png")} style={s.heroArt}/>
+        <View style={s.heroContent}>
+          <Text style={s.eyebrow}>همراهی برای پیدا شدن</Text>
+          <Text style={s.heroTitle}>ردپا؛ راهی برای{'\n'}پیدا کردن و پیدا شدن.</Text>
+          <Text style={s.heroSub}>حیوان گمشده‌ات را ثبت کن یا برای حیوانی که پیدا کرده‌ای آگهی بگذار.</Text>
+          <Pressable style={s.heroButton} onPress={()=>setTab('post')}><Text style={s.heroButtonText}>ثبت آگهی جدید  ←</Text></Pressable>
+        </View>
       </View>
       <View style={s.listHeader}><Text style={s.sectionTitle}>آگهی‌های تازه</Text><Text style={s.muted}>{ads.length} آگهی</Text></View>
       <TextInput value={search} onChangeText={setSearch} onSubmitEditing={()=>loadAds(1)} placeholder="جست‌وجوی حیوان، نام یا شهر..." placeholderTextColor="#98A49F" style={s.search} textAlign="right" returnKeyType="search"/>
@@ -272,23 +275,23 @@ const s=StyleSheet.create({
   screen:{flex:1,direction:'rtl',backgroundColor:palette.bg,paddingTop:Platform.OS==='android'?4:0},
   header:{paddingHorizontal:22,paddingTop:14,paddingBottom:12,flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
   brand:{fontSize:30,fontWeight:'900',color:palette.green,textAlign:'right'},tagline:{fontSize:11,color:palette.muted,textAlign:'right',marginTop:1},
-  logo:{width:42,height:42,borderRadius:15,backgroundColor:palette.mint,alignItems:'center',justifyContent:'center'},logoText:{fontSize:20,fontWeight:'900',color:palette.green},
+  logo:{width:52,height:52,borderRadius:18,backgroundColor:'#FFF0DF',borderWidth:1,borderColor:'#F2DDC7',alignItems:'center',justifyContent:'center',overflow:'hidden'},logoImage:{width:48,height:48,resizeMode:'contain'},
   notice:{marginHorizontal:16,padding:10,backgroundColor:'#FFF2E7',borderRadius:10},noticeText:{textAlign:'right',color:'#9B5B2A'},
-  hero:{marginHorizontal:16,marginTop:4,marginBottom:14,padding:19,borderRadius:22,backgroundColor:palette.dark},eyebrow:{color:'#B8D8C9',textAlign:'right',fontSize:12},
-  heroTitle:{fontSize:25,lineHeight:36,fontWeight:'900',color:palette.white,textAlign:'right',marginTop:8},heroSub:{fontSize:12,lineHeight:21,color:'#D6E7DF',textAlign:'right',marginTop:7},
-  heroButton:{alignSelf:'flex-end',marginTop:14,backgroundColor:'#E8F3ED',paddingVertical:10,paddingHorizontal:14,borderRadius:12},heroButtonText:{color:palette.dark,fontWeight:'800'},
+  hero:{marginHorizontal:16,marginTop:4,marginBottom:14,minHeight:224,padding:17,borderRadius:25,backgroundColor:'#FFF0D9',borderWidth:1,borderColor:'#F3E2CA',overflow:'hidden',justifyContent:'center'},heroArt:{position:'absolute',left:-8,bottom:0,width:'48%',height:'100%',resizeMode:'contain'},heroContent:{width:'68%',alignSelf:'flex-end'},eyebrow:{color:palette.dark,textAlign:'right',fontSize:11,fontWeight:'800',backgroundColor:'#E3F6F2',overflow:'hidden',paddingHorizontal:9,paddingVertical:4,borderRadius:20,alignSelf:'flex-end'},
+  heroTitle:{fontSize:21,lineHeight:30,fontWeight:'900',color:palette.ink,textAlign:'right',marginTop:8},heroSub:{fontSize:11,lineHeight:19,color:palette.muted,textAlign:'right',marginTop:7},
+  heroButton:{alignSelf:'flex-end',marginTop:12,backgroundColor:palette.orange,paddingVertical:10,paddingHorizontal:14,borderRadius:12},heroButtonText:{color:palette.white,fontWeight:'800'},
   listHeader:{paddingHorizontal:20,flexDirection:'row',justifyContent:'space-between',alignItems:'center'},sectionTitle:{fontSize:20,fontWeight:'900',color:palette.ink,textAlign:'right',marginHorizontal:18,marginTop:10},
-  muted:{fontSize:11,color:palette.muted,textAlign:'right'},search:{marginHorizontal:16,marginTop:10,marginBottom:5,paddingHorizontal:14,paddingVertical:11,backgroundColor:palette.white,borderColor:palette.line,borderWidth:1,borderRadius:13,color:palette.ink},
+  muted:{fontSize:11,color:palette.muted,textAlign:'right'},search:{marginHorizontal:16,marginTop:10,marginBottom:5,paddingHorizontal:15,paddingVertical:13,backgroundColor:palette.white,borderColor:palette.line,borderWidth:1,borderRadius:16,color:palette.ink},
   chips:{paddingHorizontal:14,paddingVertical:6,gap:7,alignItems:'center'},chip:{paddingHorizontal:13,paddingVertical:8,borderRadius:20,borderWidth:1,borderColor:palette.line,backgroundColor:palette.white},
   chipActive:{backgroundColor:palette.mint,borderColor:'#B7D7C8'},chipText:{fontSize:11,color:palette.muted},chipTextActive:{color:palette.green,fontWeight:'800'},
-  list:{paddingHorizontal:15,paddingTop:6,paddingBottom:12},adCard:{flexDirection:'row',backgroundColor:palette.white,borderRadius:16,borderWidth:1,borderColor:palette.line,overflow:'hidden',marginBottom:10,minHeight:116},
-  adImage:{width:112,height:116,backgroundColor:'#E8EEEA'},imagePlaceholder:{alignItems:'center',justifyContent:'center'},adInfo:{flex:1,padding:11,justifyContent:'center'},
-  metaRow:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},badge:{color:palette.red,backgroundColor:'#FBEFED',paddingHorizontal:9,paddingVertical:4,borderRadius:8,fontSize:10,fontWeight:'800'},
+  list:{paddingHorizontal:15,paddingTop:6,paddingBottom:12},adCard:{flexDirection:'row',backgroundColor:palette.white,borderRadius:19,borderWidth:1,borderColor:palette.line,overflow:'hidden',marginBottom:12,minHeight:122,shadowColor:'#342414',shadowOpacity:.05,shadowRadius:9,elevation:2},
+  adImage:{width:116,height:122,backgroundColor:'#F4EEE6'},imagePlaceholder:{alignItems:'center',justifyContent:'center'},adInfo:{flex:1,padding:11,justifyContent:'center'},
+  metaRow:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},badge:{color:'#D95E08',backgroundColor:'#FFF0DF',paddingHorizontal:9,paddingVertical:4,borderRadius:8,fontSize:10,fontWeight:'800'},
   badgeFound:{color:palette.green,backgroundColor:palette.mint},badgeSeen:{color:'#98602C',backgroundColor:'#FFF1E3'},adTitle:{fontSize:15,fontWeight:'900',color:palette.ink,textAlign:'right',marginTop:7},
   adDescription:{fontSize:11,color:palette.muted,textAlign:'right',marginTop:4},location:{fontSize:10,color:palette.green,textAlign:'right',marginTop:7},
   empty:{padding:30,alignItems:'center',gap:10},emptyTitle:{fontSize:16,fontWeight:'800',color:palette.ink},
   button:{backgroundColor:palette.green,borderRadius:13,paddingVertical:14,paddingHorizontal:16,alignItems:'center',marginTop:10},buttonSecondary:{backgroundColor:palette.mint,borderWidth:1,borderColor:'#C7DED2'},
-  buttonText:{fontSize:13,fontWeight:'900',color:palette.white},bottomNav:{height:67,borderTopWidth:1,borderColor:palette.line,backgroundColor:palette.white,flexDirection:'row',justifyContent:'space-around',alignItems:'center'},
+  buttonText:{fontSize:13,fontWeight:'900',color:palette.white},bottomNav:{height:72,paddingBottom:Platform.OS==='android'?7:0,borderTopWidth:1,borderColor:palette.line,backgroundColor:palette.white,flexDirection:'row',justifyContent:'space-around',alignItems:'center'},
   navItem:{alignItems:'center',justifyContent:'center',gap:2,flex:1},navIcon:{fontSize:21,color:palette.muted},navLabel:{fontSize:10,color:palette.muted},
   help:{fontSize:12,color:palette.muted,textAlign:'right',marginHorizontal:19,marginTop:4,marginBottom:15},form:{paddingHorizontal:17,paddingTop:4,paddingBottom:30},
   label:{fontSize:12,fontWeight:'800',color:palette.ink,textAlign:'right',marginTop:13,marginBottom:7},options:{flexDirection:'row',flexWrap:'wrap',justifyContent:'flex-start',gap:7},
