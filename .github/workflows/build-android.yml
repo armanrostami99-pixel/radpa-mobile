@@ -36,6 +36,15 @@ jobs:
         run: npm install
       - name: Generate Android native project
         run: npx expo prebuild --platform android --no-install
+      - name: Apply configured JavaScript engine
+        run: |
+          JS_ENGINE=$(node -p "require('./app.json').expo.android?.jsEngine || require('./app.json').expo.jsEngine || 'hermes'")
+          if [ "$JS_ENGINE" = "jsc" ]; then
+            sed -i 's/^hermesEnabled=true$/hermesEnabled=false/' android/gradle.properties
+          fi
+          echo "Configured JS engine: $JS_ENGINE"
+          grep '^hermesEnabled=' android/gradle.properties
+          test "$(grep -c '^hermesEnabled=false$' android/gradle.properties)" -eq 1
       - name: Inspect generated Android bundle configuration
         run: |
           mkdir -p native-diagnostics
