@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "ردپا",
+    "slug": "radpa-mobile",
+    "owner": "armanrostami99s-team",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "scheme": "radpa",
+    "ios": { "supportsTablet": true, "bundleIdentifier": "com.radpa.mobile" },
+    "android": { "package": "com.radpa.mobile", "predictiveBackGestureEnabled": false },
+    "plugins": [
+      "expo-secure-store",
+      ["expo-image-picker", {
+        "photosPermission": "برای افزودن عکس به آگهی‌های ردپا، اجازه دسترسی به تصاویر لازم است.",
+        "cameraPermission": false,
+        "microphonePermission": false
+      }]
+    ],
+    "extra": { "eas": { "projectId": "7b80a9dc-c111-4175-aa23-d93ace905f19" } }
+  }
+}
