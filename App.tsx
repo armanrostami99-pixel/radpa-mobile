@@ -1,0 +1,306 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, FlatList, Image, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import * as SecureStore from 'expo-secure-store';
+import * as Crypto from 'expo-crypto';
+
+const API = 'https://radpa-server.onrender.com/api';
+const OWNED_KEY = 'radpa.mobile.owned-ads.v1';
+const palette = { bg:'#F7F8F4', ink:'#172B2A', muted:'#71817D', green:'#16745D', dark:'#105744', mint:'#EAF4EF', white:'#FFFFFF', line:'#E4EAE5', red:'#B94D45' };
+type Ad = { id:string; adType:string; status:string; animalCategory:string; animalType:string; animalName?:string|null; description:string; imageUrl?:string|null; imageUrls?:string[]; location:string; seenAt?:string|null; createdAt?:string; expiresAt?:string|null; posterName?:string; contact?:{method:string;phone?:string|null;telegram?:string|null} };
+type Owned = { id:string; token:string };
+const typeLabel:any = { LOST:'گمشده', FOUND:'پیدا شده', SIGHTED:'حیوان دیده‌شده' };
+const categoryLabel:any = { DOG:'سگ', CAT:'گربه', BIRD:'پرنده', OTHER:'سایر' };
+const faDate = (v?:string|null) => v ? new Date(v).toLocaleDateString('fa-IR') : 'ثبت نشده';
+
+async function api<T=any>(path:string, init?:RequestInit):Promise<T> {
+  const response = await fetch(API + path, { ...init, headers:{ Accept:'application/json', ...(init?.headers || {}) } });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || 'ارتباط با سرور برقرار نشد.');
+  return data;
+}
+async function createToken() {
+  const bytes = await Crypto.getRandomBytesAsync(32);
+  return Array.from(bytes).map(v => v.toString(16).padStart(2,'0')).join('');
+}
+function Chip({label,active,onPress}:any) {
+  return <Pressable onPress={onPress} style={[s.chip,active&&s.chipActive]}><Text style={[s.chipText,active&&s.chipTextActive]}>{label}</Text></Pressable>;
+}
+function Button({label,onPress,secondary,disabled}:any) {
+  return <Pressable disabled={disabled} onPress={onPress} style={[s.button,secondary&&s.buttonSecondary,disabled&&{opacity:.5}]}><Text style={[s.buttonText,secondary&&{color:palette.green}]}>{label}</Text></Pressable>;
+}
+function Field({label,value,onChangeText,placeholder,multiline,keyboardType}:any) {
+  return <View style={s.field}><Text style={s.label}>{label}</Text><TextInput value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor="#9AA7A2" textAlign="right" multiline={multiline} keyboardType={keyboardType} style={[s.input,multiline&&s.multiline]}/></View>;
+}
+
+export default function App() {
+  const [tab,setTab] = useState('home');
+  const [ads,setAds] = useState<Ad[]>([]);
+  const [mine,setMine] = useState<Ad[]>([]);
+  const [selected,setSelected] = useState<Ad|null>(null);
+  const [kind,setKind] = useState('ALL');
+  const [category,setCategory] = useState('ALL');
+  const [search,setSearch] = useState('');
+  const [page,setPage] = useState(1);
+  const [pages,setPages] = useState(1);
+  const [loading,setLoading] = useState(true);
+  const [refreshing,setRefreshing] = useState(false);
+  const [notice,setNotice] = useState('');
+
+  const loadAds = useCallback(async (p=1,append=false) => {
+    try {
+      if (!append) setLoading(true);
+      const q = new URLSearchParams({page:String(p),limit:'20'});
+      if (kind!=='ALL') q.set('adType',kind);
+      if (category!=='ALL') q.set('animalCategory',category);
+      if (search.trim()) q.set('search',search.trim());
+      const result = await api('/ads?'+q.toString());
+      setAds((old:Ad[]) => append ? [...old,...result.ads] : result.ads);
+      setPage(p); setPages(result.totalPages || 1);
+    } catch(e:any) { setNotice(e.message); }
+    finally { setLoading(false); setRefreshing(false); }
+  },[kind,category,search]);
+
+  const loadMine = useCallback(async () => {
+    try {
+      const raw = await SecureStore.getItemAsync(OWNED_KEY);
+      const saved:Owned[] = raw ? JSON.parse(raw) : [];
+      const rows = await Promise.all(saved.map(async item => {
+        try { return (await api('/ads/'+item.id+'/manage',{headers:{'X-Ad-Owner-Token':item.token}})).ad; }
+        catch { return null; }
+      }));
+      setMine(rows.filter(Boolean));
+    } catch { setMine([]); }
+  },[]);
+
+  useEffect(()=>{loadAds(1);},[loadAds]);
+  useEffect(()=>{if(tab==='mine')loadMine();},[tab,loadMine]);
+
+  const openAd = async (ad:Ad) => {
+    setSelected(ad);
+    try { setSelected((await api('/ads/'+ad.id)).ad); }
+    catch(e:any) { setNotice(e.message); }
+  };
+
+  const manage = async (ad:Ad,action:string) => {
+    const raw = await SecureStore.getItemAsync(OWNED_KEY);
+    const saved:Owned[] = raw ? JSON.parse(raw) : [];
+    const owner = saved.find(x=>x.id===ad.id);
+    if (!owner) { Alert.alert('دسترسی موجود نیست','کلید مدیریت این آگهی در این دستگاه پیدا نشد.'); return; }
+    const run = async () => {
+      try {
+        const method = action==='delete' ? 'DELETE' : 'POST';
+        await api('/ads/'+ad.id+(action==='delete'?'':'/'+action),{
+          method,headers:{'X-Ad-Owner-Token':owner.token,'Content-Type':'application/json'},
+          body:action==='delete'?undefined:'{}'
+        });
+        if(action==='delete') await SecureStore.setItemAsync(OWNED_KEY,JSON.stringify(saved.filter(x=>x.id!==ad.id)));
+        await loadMine(); await loadAds(1);
+        Alert.alert('انجام شد',action==='resolve'?'آگهی به‌عنوان پیدا‌شده ثبت شد.':action==='renew'?'اعتبار آگهی ۳۰ روز تمدید شد.':'آگهی حذف شد.');
+      } catch(e:any) { Alert.alert('خطا',e.message); }
+    };
+    Alert.alert(action==='delete'?'حذف آگهی':action==='resolve'?'پیدا شد':'تمدید آگهی',
+      action==='delete'?'این آگهی برای همیشه حذف شود؟':'این عملیات انجام شود؟',
+      [{text:'انصراف',style:'cancel'},{text:'تأیید',style:action==='delete'?'destructive':'default',onPress:run}]);
+  };
+
+  if (selected) return <Details ad={selected} onBack={()=>setSelected(null)}/>;
+
+  return <View style={s.screen}>
+    <StatusBar barStyle="dark-content"/>
+    <View style={s.header}>
+      <View><Text style={s.brand}>ردپا</Text><Text style={s.tagline}>راهی برای پیدا کردن و پیدا شدن</Text></View>
+      <View style={s.logo}><Text style={s.logoText}>رد</Text></View>
+    </View>
+    {notice ? <Pressable onPress={()=>setNotice('')} style={s.notice}><Text style={s.noticeText}>{notice}  ×</Text></Pressable> : null}
+
+    {tab==='home' ? <View style={{flex:1}}>
+      <View style={s.hero}>
+        <Text style={s.eyebrow}>هیچ ردپایی نباید گم شود</Text>
+        <Text style={s.heroTitle}>شاید همین‌جا، کسی{'\n'}منتظر پیدا شدن است.</Text>
+        <Text style={s.heroSub}>آگهی‌های حیوانات گمشده و پیدا‌شده را ببین یا خبر تازه‌ای ثبت کن.</Text>
+        <Pressable style={s.heroButton} onPress={()=>setTab('post')}><Text style={s.heroButtonText}>ثبت آگهی جدید  ←</Text></Pressable>
+      </View>
+      <View style={s.listHeader}><Text style={s.sectionTitle}>آگهی‌های تازه</Text><Text style={s.muted}>{ads.length} آگهی</Text></View>
+      <TextInput value={search} onChangeText={setSearch} onSubmitEditing={()=>loadAds(1)} placeholder="جست‌وجوی حیوان، نام یا شهر..." placeholderTextColor="#98A49F" style={s.search} textAlign="right" returnKeyType="search"/>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
+        {[['ALL','همه'],['LOST','گمشده'],['FOUND','پیدا شده'],['SIGHTED','دیده‌شده']].map(([v,l])=><Chip key={v} label={l} active={kind===v} onPress={()=>setKind(v)}/>)}
+      </ScrollView>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
+        {[['ALL','همه حیوانات'],['DOG','سگ'],['CAT','گربه'],['BIRD','پرنده'],['OTHER','سایر']].map(([v,l])=><Chip key={v} label={l} active={category===v} onPress={()=>setCategory(v)}/>)}
+      </ScrollView>
+      {loading ? <ActivityIndicator color={palette.green} style={{marginTop:30}}/> :
+        <FlatList data={ads} keyExtractor={a=>a.id} contentContainerStyle={s.list}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{setRefreshing(true);loadAds(1);}} tintColor={palette.green}/>}
+          renderItem={({item})=><AdCard ad={item} onPress={()=>openAd(item)}/>}
+          ListEmptyComponent={<View style={s.empty}><Text style={s.emptyTitle}>آگهی‌ای پیدا نشد</Text><Text style={s.muted}>فیلترها را تغییر بده یا اولین آگهی را ثبت کن.</Text></View>}
+          ListFooterComponent={page<pages?<Button label="نمایش آگهی‌های بیشتر" secondary onPress={()=>loadAds(page+1,true)}/>:<View style={{height:16}}/>}/>
+      }
+    </View> : null}
+
+    {tab==='post' ? <CreateAd onDone={async(id,token)=>{
+      const raw=await SecureStore.getItemAsync(OWNED_KEY),saved:Owned[]=raw?JSON.parse(raw):[];
+      await SecureStore.setItemAsync(OWNED_KEY,JSON.stringify([{id,token},...saved.filter(x=>x.id!==id)]));
+      setTab('mine');await loadMine();await loadAds(1);
+      Alert.alert('آگهی ثبت شد','آگهی منتشر شد و کلید مدیریت آن به‌صورت امن روی همین دستگاه ذخیره شد.');
+    }}/> : null}
+
+    {tab==='mine' ? <View style={{flex:1}}>
+      <Text style={s.sectionTitle}>آگهی‌های من</Text><Text style={s.help}>آگهی‌هایی که با همین دستگاه ثبت کرده‌ای.</Text>
+      <FlatList data={mine} keyExtractor={a=>a.id} contentContainerStyle={s.list} refreshing={refreshing} onRefresh={loadMine}
+        renderItem={({item})=><View><AdCard ad={item} onPress={()=>openAd(item)}/><View style={s.manageRow}>
+          {item.status==='ACTIVE'?<Chip label="پیدا شد" active={false} onPress={()=>manage(item,'resolve')}/>:null}
+          <Chip label="تمدید ۳۰ روزه" active={false} onPress={()=>manage(item,'renew')}/>
+          <Chip label="حذف" active={false} onPress={()=>manage(item,'delete')}/>
+        </View></View>}
+        ListEmptyComponent={<View style={s.empty}><Text style={s.emptyTitle}>هنوز آگهی‌ای ثبت نکرده‌ای</Text><Button label="ثبت اولین آگهی" onPress={()=>setTab('post')}/></View>}
+      />
+    </View> : null}
+
+    <View style={s.bottomNav}>
+      {[['home','⌕','آگهی‌ها'],['post','＋','ثبت آگهی'],['mine','♙','آگهی‌های من']].map(([v,icon,label])=>
+        <Pressable key={v} onPress={()=>setTab(v)} style={s.navItem}>
+          <Text style={[s.navIcon,tab===v&&{color:palette.green}]}>{icon}</Text>
+          <Text style={[s.navLabel,tab===v&&{color:palette.green,fontWeight:'800'}]}>{label}</Text>
+        </Pressable>)}
+    </View>
+  </View>;
+}
+
+function AdCard({ad,onPress}:{ad:Ad;onPress:()=>void}) {
+  return <Pressable onPress={onPress} style={s.adCard}>
+    {ad.imageUrl?<Image source={{uri:ad.imageUrl}} style={s.adImage}/>:<View style={[s.adImage,s.imagePlaceholder]}><Text>🐾</Text></View>}
+    <View style={s.adInfo}>
+      <View style={s.metaRow}><Text style={[s.badge,ad.adType==='FOUND'&&s.badgeFound,ad.adType==='SIGHTED'&&s.badgeSeen]}>{typeLabel[ad.adType]}</Text><Text style={s.muted}>{faDate(ad.createdAt)}</Text></View>
+      <Text style={s.adTitle}>{ad.animalName||ad.animalType}</Text>
+      <Text style={s.adDescription} numberOfLines={2}>{ad.description}</Text>
+      <Text style={s.location}>⌖  {ad.location}</Text>
+    </View>
+  </Pressable>;
+}
+
+function Details({ad,onBack}:{ad:Ad;onBack:()=>void}) {
+  const [index,setIndex]=useState(0);
+  const images=(ad.imageUrls?.length?ad.imageUrls:[ad.imageUrl]).filter(Boolean) as string[];
+  return <View style={s.screen}>
+    <StatusBar barStyle="dark-content"/>
+    <View style={s.detailHeader}><Pressable onPress={onBack}><Text style={s.back}>→ بازگشت</Text></Pressable><Text style={s.detailHeaderTitle}>جزئیات آگهی</Text></View>
+    <ScrollView contentContainerStyle={s.detailContent}>
+      {images.length>0?<><Image source={{uri:images[index]}} style={s.detailImage}/>{images.length>1?<View style={s.gallery}>
+        <Pressable onPress={()=>setIndex((index+images.length-1)%images.length)}><Text style={s.galleryArrow}>‹</Text></Pressable>
+        <Text style={s.muted}>{index+1} از {images.length}</Text>
+        <Pressable onPress={()=>setIndex((index+1)%images.length)}><Text style={s.galleryArrow}>›</Text></Pressable>
+      </View>:null}</>:null}
+      <Text style={s.detailBadge}>{typeLabel[ad.adType]} · {categoryLabel[ad.animalCategory]}</Text>
+      <Text style={s.detailTitle}>{ad.animalName||ad.animalType}</Text>
+      <Text style={s.detailDescription}>{ad.description}</Text>
+      <View style={s.panel}><Info label="محل" value={ad.location}/><Info label="زمان مشاهده" value={faDate(ad.seenAt)}/><Info label="تاریخ ثبت" value={faDate(ad.createdAt)}/>{ad.posterName?<Info label="ثبت‌کننده" value={ad.posterName}/>:null}</View>
+      {ad.contact?<View style={s.panel}><Text style={s.contactTitle}>راه ارتباطی</Text>{ad.contact.phone?<Info label="تلفن" value={ad.contact.phone}/>:null}{ad.contact.telegram?<Info label="تلگرام" value={ad.contact.telegram}/>:null}</View>:null}
+    </ScrollView>
+  </View>;
+}
+function Info({label,value}:{label:string;value:string}) {
+  return <View style={s.infoRow}><Text style={s.infoValue}>{value||'—'}</Text><Text style={s.muted}>{label}</Text></View>;
+}
+
+function CreateAd({onDone}:{onDone:(id:string,token:string)=>Promise<void>}) {
+  const [adType,setAdType]=useState('LOST'),[animalCategory,setAnimalCategory]=useState('CAT');
+  const [animalType,setAnimalType]=useState(''),[animalName,setAnimalName]=useState('');
+  const [description,setDescription]=useState(''),[location,setLocation]=useState('');
+  const [seenAt,setSeenAt]=useState(''),[posterName,setPosterName]=useState('');
+  const [contactMethod,setContactMethod]=useState('PHONE'),[phone,setPhone]=useState(''),[telegram,setTelegram]=useState('');
+  const [photos,setPhotos]=useState<ImagePicker.ImagePickerAsset[]>([]),[saving,setSaving]=useState(false);
+
+  const choosePhotos=async()=>{
+    const permission=await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if(!permission.granted){Alert.alert('دسترسی لازم است','برای انتخاب عکس اجازه دسترسی به تصاویر را بده.');return;}
+    const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],allowsMultipleSelection:true,selectionLimit:3,quality:0.82,orderedSelection:true});
+    if(!result.canceled)setPhotos(result.assets.slice(0,3));
+  };
+  const submit=async()=>{
+    if(!animalType.trim()||!location.trim()||!posterName.trim()||!photos.length){Alert.alert('اطلاعات ناقص','نوع حیوان، محل، نام ثبت‌کننده و حداقل یک عکس لازم است.');return;}
+    if((contactMethod==='PHONE'&&!phone.trim())||(contactMethod==='TELEGRAM'&&!telegram.trim())||(contactMethod==='BOTH'&&(!phone.trim()||!telegram.trim()))){Alert.alert('اطلاعات تماس ناقص','روش تماس انتخاب‌شده را کامل کن.');return;}
+    setSaving(true);
+    try{
+      const imageUrls:string[]=[];
+      for(const photo of photos){
+        const form=new FormData();
+        form.append('photo',{uri:photo.uri,name:photo.fileName||'radpa.jpg',type:photo.mimeType||'image/jpeg'} as any);
+        const uploaded=await api('/uploads/image',{method:'POST',body:form});
+        imageUrls.push(uploaded.imageUrl);
+      }
+      const ownerToken=await createToken();
+      const payload={adType,animalCategory,animalType:animalType.trim(),animalName:animalName.trim(),description:description.trim(),imageUrl:imageUrls[0],imageUrls,location:location.trim(),seenAt:seenAt.trim()?new Date(seenAt.trim()).toISOString():null,posterName:posterName.trim(),contactMethod,phone:phone.trim(),telegram:telegram.trim(),ownerToken};
+      const result=await api('/ads',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      await onDone(result.ad.id,ownerToken);
+    }catch(e:any){Alert.alert('ثبت آگهی انجام نشد',e.message);}
+    finally{setSaving(false);}
+  };
+
+  return <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined}>
+    <ScrollView contentContainerStyle={s.form} keyboardShouldPersistTaps="handled">
+      <Text style={s.sectionTitle}>ثبت آگهی</Text><Text style={s.help}>اطلاعات را دقیق وارد کن تا شانس پیدا شدن بیشتر شود.</Text>
+      <Text style={s.label}>نوع آگهی</Text><View style={s.options}>
+        {[['LOST','حیوانم گم شده'],['FOUND','حیوانی پیدا کرده‌ام'],['SIGHTED','حیوانی دیده‌ام']].map(([v,l])=><Chip key={v} label={l} active={adType===v} onPress={()=>setAdType(v)}/>)}
+      </View>
+      <Text style={s.label}>دسته حیوان</Text><View style={s.options}>
+        {[['DOG','سگ'],['CAT','گربه'],['BIRD','پرنده'],['OTHER','سایر']].map(([v,l])=><Chip key={v} label={l} active={animalCategory===v} onPress={()=>setAnimalCategory(v)}/>)}
+      </View>
+      <Field label="نوع / گونه حیوان *" value={animalType} onChangeText={setAnimalType} placeholder="مثلاً گربه پرشین، ژرمن، یاکریم..."/>
+      <Field label="نام حیوان (اختیاری)" value={animalName} onChangeText={setAnimalName} placeholder="نام حیوان"/>
+      <Field label="توضیحات" value={description} onChangeText={setDescription} placeholder="ویژگی‌های ظاهری و نشانه‌های خاص..." multiline/>
+      <Field label="محل مشاهده یا گم‌شدن *" value={location} onChangeText={setLocation} placeholder="شهر، محله یا نشانی تقریبی"/>
+      <Field label="تاریخ مشاهده (اختیاری، YYYY-MM-DD)" value={seenAt} onChangeText={setSeenAt} placeholder="2026-12-29"/>
+      <Text style={s.label}>عکس‌ها * (حداکثر ۳ عکس)</Text>
+      <View style={s.photoRow}>{photos.map(p=><Image key={p.uri} source={{uri:p.uri}} style={s.photoThumb}/>)}
+        <Pressable onPress={choosePhotos} style={s.addPhoto}><Text style={s.plus}>＋</Text><Text style={s.muted}>انتخاب عکس</Text></Pressable>
+      </View>
+      <Field label="نام ثبت‌کننده *" value={posterName} onChangeText={setPosterName} placeholder="نام شما"/>
+      <Text style={s.label}>روش تماس</Text><View style={s.options}>
+        {[['PHONE','تلفن'],['TELEGRAM','تلگرام'],['BOTH','هر دو']].map(([v,l])=><Chip key={v} label={l} active={contactMethod===v} onPress={()=>setContactMethod(v)}/>)}
+      </View>
+      {contactMethod!=='TELEGRAM'?<Field label="شماره تلفن *" value={phone} onChangeText={setPhone} placeholder="شماره تماس" keyboardType="phone-pad"/>:null}
+      {contactMethod!=='PHONE'?<Field label="شناسه تلگرام *" value={telegram} onChangeText={setTelegram} placeholder="@username"/>:null}
+      <Text style={s.privacy}>نشانی منزل لازم نیست؛ محل تقریبی کافی است. کلید مدیریت آگهی روی همین دستگاه ذخیره می‌شود. پاک‌کردن داده‌های برنامه ممکن است دسترسی مدیریت را از بین ببرد.</Text>
+      <Button label={saving?'در حال ثبت…':'انتشار آگهی'} onPress={submit} disabled={saving}/>
+      {saving?<ActivityIndicator color={palette.green} style={{margin:12}}/>:null}
+    </ScrollView>
+  </KeyboardAvoidingView>;
+}
+
+const s=StyleSheet.create({
+  screen:{flex:1,direction:'rtl',backgroundColor:palette.bg,paddingTop:Platform.OS==='android'?4:0},
+  header:{paddingHorizontal:22,paddingTop:14,paddingBottom:12,flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
+  brand:{fontSize:30,fontWeight:'900',color:palette.green,textAlign:'right'},tagline:{fontSize:11,color:palette.muted,textAlign:'right',marginTop:1},
+  logo:{width:42,height:42,borderRadius:15,backgroundColor:palette.mint,alignItems:'center',justifyContent:'center'},logoText:{fontSize:20,fontWeight:'900',color:palette.green},
+  notice:{marginHorizontal:16,padding:10,backgroundColor:'#FFF2E7',borderRadius:10},noticeText:{textAlign:'right',color:'#9B5B2A'},
+  hero:{marginHorizontal:16,marginTop:4,marginBottom:14,padding:19,borderRadius:22,backgroundColor:palette.dark},eyebrow:{color:'#B8D8C9',textAlign:'right',fontSize:12},
+  heroTitle:{fontSize:25,lineHeight:36,fontWeight:'900',color:palette.white,textAlign:'right',marginTop:8},heroSub:{fontSize:12,lineHeight:21,color:'#D6E7DF',textAlign:'right',marginTop:7},
+  heroButton:{alignSelf:'flex-end',marginTop:14,backgroundColor:'#E8F3ED',paddingVertical:10,paddingHorizontal:14,borderRadius:12},heroButtonText:{color:palette.dark,fontWeight:'800'},
+  listHeader:{paddingHorizontal:20,flexDirection:'row',justifyContent:'space-between',alignItems:'center'},sectionTitle:{fontSize:20,fontWeight:'900',color:palette.ink,textAlign:'right',marginHorizontal:18,marginTop:10},
+  muted:{fontSize:11,color:palette.muted,textAlign:'right'},search:{marginHorizontal:16,marginTop:10,marginBottom:5,paddingHorizontal:14,paddingVertical:11,backgroundColor:palette.white,borderColor:palette.line,borderWidth:1,borderRadius:13,color:palette.ink},
+  chips:{paddingHorizontal:14,paddingVertical:6,gap:7,alignItems:'center'},chip:{paddingHorizontal:13,paddingVertical:8,borderRadius:20,borderWidth:1,borderColor:palette.line,backgroundColor:palette.white},
+  chipActive:{backgroundColor:palette.mint,borderColor:'#B7D7C8'},chipText:{fontSize:11,color:palette.muted},chipTextActive:{color:palette.green,fontWeight:'800'},
+  list:{paddingHorizontal:15,paddingTop:6,paddingBottom:12},adCard:{flexDirection:'row',backgroundColor:palette.white,borderRadius:16,borderWidth:1,borderColor:palette.line,overflow:'hidden',marginBottom:10,minHeight:116},
+  adImage:{width:112,height:116,backgroundColor:'#E8EEEA'},imagePlaceholder:{alignItems:'center',justifyContent:'center'},adInfo:{flex:1,padding:11,justifyContent:'center'},
+  metaRow:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},badge:{color:palette.red,backgroundColor:'#FBEFED',paddingHorizontal:9,paddingVertical:4,borderRadius:8,fontSize:10,fontWeight:'800'},
+  badgeFound:{color:palette.green,backgroundColor:palette.mint},badgeSeen:{color:'#98602C',backgroundColor:'#FFF1E3'},adTitle:{fontSize:15,fontWeight:'900',color:palette.ink,textAlign:'right',marginTop:7},
+  adDescription:{fontSize:11,color:palette.muted,textAlign:'right',marginTop:4},location:{fontSize:10,color:palette.green,textAlign:'right',marginTop:7},
+  empty:{padding:30,alignItems:'center',gap:10},emptyTitle:{fontSize:16,fontWeight:'800',color:palette.ink},
+  button:{backgroundColor:palette.green,borderRadius:13,paddingVertical:14,paddingHorizontal:16,alignItems:'center',marginTop:10},buttonSecondary:{backgroundColor:palette.mint,borderWidth:1,borderColor:'#C7DED2'},
+  buttonText:{fontSize:13,fontWeight:'900',color:palette.white},bottomNav:{height:67,borderTopWidth:1,borderColor:palette.line,backgroundColor:palette.white,flexDirection:'row',justifyContent:'space-around',alignItems:'center'},
+  navItem:{alignItems:'center',justifyContent:'center',gap:2,flex:1},navIcon:{fontSize:21,color:palette.muted},navLabel:{fontSize:10,color:palette.muted},
+  help:{fontSize:12,color:palette.muted,textAlign:'right',marginHorizontal:19,marginTop:4,marginBottom:15},form:{paddingHorizontal:17,paddingTop:4,paddingBottom:30},
+  label:{fontSize:12,fontWeight:'800',color:palette.ink,textAlign:'right',marginTop:13,marginBottom:7},options:{flexDirection:'row',flexWrap:'wrap',justifyContent:'flex-start',gap:7},
+  field:{marginTop:4},input:{backgroundColor:palette.white,borderWidth:1,borderColor:palette.line,borderRadius:12,paddingHorizontal:13,paddingVertical:12,color:palette.ink,fontSize:13,minHeight:46},
+  multiline:{minHeight:90,textAlignVertical:'top'},photoRow:{flexDirection:'row',gap:8,alignItems:'center',marginTop:4},photoThumb:{width:66,height:66,borderRadius:10},
+  addPhoto:{width:90,height:66,borderRadius:10,borderWidth:1,borderColor:'#B7D7C8',backgroundColor:palette.mint,alignItems:'center',justifyContent:'center'},plus:{fontSize:22,color:palette.green},
+  privacy:{fontSize:11,lineHeight:19,color:palette.muted,textAlign:'right',backgroundColor:palette.mint,padding:12,borderRadius:11,marginTop:16},
+  detailHeader:{paddingHorizontal:20,paddingVertical:15,flexDirection:'row',justifyContent:'space-between'},back:{fontSize:13,color:palette.green,fontWeight:'800'},detailHeaderTitle:{fontSize:14,fontWeight:'800',color:palette.ink},
+  detailContent:{padding:16,paddingBottom:40},detailImage:{width:'100%',height:270,borderRadius:18,backgroundColor:'#E8EEEA'},gallery:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',paddingHorizontal:22},
+  galleryArrow:{fontSize:30,color:palette.green},detailBadge:{alignSelf:'flex-end',marginTop:15,backgroundColor:palette.mint,color:palette.green,padding:8,borderRadius:8,fontSize:11,fontWeight:'800'},
+  detailTitle:{fontSize:24,fontWeight:'900',color:palette.ink,textAlign:'right',marginTop:10},detailDescription:{fontSize:14,lineHeight:24,color:palette.muted,textAlign:'right',marginTop:8},
+  panel:{backgroundColor:palette.white,borderWidth:1,borderColor:palette.line,borderRadius:15,padding:14,marginTop:15},infoRow:{flexDirection:'row',justifyContent:'space-between',paddingVertical:9,borderBottomWidth:1,borderBottomColor:'#F0F2EF'},
+  infoValue:{fontSize:12,color:palette.ink,fontWeight:'700',textAlign:'left',flex:1},contactTitle:{fontSize:14,fontWeight:'900',textAlign:'right',color:palette.ink},
+  manageRow:{flexDirection:'row',gap:6,justifyContent:'flex-end',marginTop:-3,marginBottom:12}
+});
