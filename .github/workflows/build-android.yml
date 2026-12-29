@@ -11,41 +11,55 @@ on:
       - 'index.ts'
       - 'tsconfig.json'
       - '.github/workflows/build-android.yml'
+      - '.github/scripts/smoke-test-android.sh'
 
 jobs:
   android-apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 55
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
           packages: platform-tools platforms;android-36 build-tools;36.0.0
+
       - name: Install dependencies
         run: npm install
+
+      - name: Validate Expo project
+        run: npm run check
+
       - name: Generate Android native project
         run: npx expo prebuild --platform android --no-install
-      - name: Apply configured JavaScript engine
+
+      - name: Enforce supported standalone release configuration
         run: |
-          JS_ENGINE=$(node -p "require('./app.json').expo.android?.jsEngine || require('./app.json').expo.jsEngine || 'hermes'")
-          if [ "$JS_ENGINE" = "jsc" ]; then
-            sed -i 's/^hermesEnabled=true$/hermesEnabled=false/' android/gradle.properties
+          echo "JavaScript engine: $(node -p "require('./app.json').expo.jsEngine")"
+          test "$(node -p "require('./app.json').expo.jsEngine")" = "hermes"
+          sed -i 's/^hermesEnabled=false$/hermesEnabled=true/' android/gradle.properties
+          if grep -q '^android.enableMinifyInReleaseBuilds=true$' android/gradle.properties; then
+            sed -i 's/^android.enableMinifyInReleaseBuilds=true$/android.enableMinifyInReleaseBuilds=false/' android/gradle.properties
           fi
-          echo "Configured JS engine: $JS_ENGINE"
           grep '^hermesEnabled=' android/gradle.properties
-          test "$(grep -c '^hermesEnabled=false$' android/gradle.properties)" -eq 1
-      - name: Inspect generated Android bundle configuration
+          grep '^android.enableMinifyInReleaseBuilds=' android/gradle.properties
+          test "$(grep -c '^hermesEnabled=true$' android/gradle.properties)" -eq 1
+          ! grep -q '^android.enableMinifyInReleaseBuilds=true$' android/gradle.properties
+
+      - name: Capture native runtime configuration
         run: |
           mkdir -p native-diagnostics
           for file in \
@@ -62,26 +76,48 @@ jobs:
               echo >> "native-diagnostics/$name.txt"
             fi
           done
-          echo "===== bundle assets in generated project =====" > native-diagnostics/bundle-paths.txt
-          find android -type f \( -name 'index.android.bundle' -o -name '*.bundle' \) -print >> native-diagnostics/bundle-paths.txt
-          echo "===== expo and react native config =====" >> native-diagnostics/bundle-paths.txt
-          grep -R -n -E 'bundleAssetName|bundleInRelease|entryFile|EXPO_USE_METRO_WORKSPACE_ROOT' android/app android/gradle.properties 2>/dev/null >> native-diagnostics/bundle-paths.txt || true
-      - name: Upload native diagnostics
-        uses: actions/upload-artifact@v4
-        with:
-          name: radpa-native-diagnostics
-          path: native-diagnostics/
-          if-no-files-found: error
-          retention-days: 7
+
       - name: Build standalone release APK
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          ./gradlew clean assembleRelease --no-daemon
           APK=app/build/outputs/apk/release/app-release.apk
           test -s "$APK"
           unzip -l "$APK" | grep -q 'assets/index.android.bundle'
-      - name: Upload APK
+          BUNDLE_HEADER=$(unzip -p "$APK" assets/index.android.bundle | od -An -tx1 -N4 | tr -d ' \n')
+          echo "Embedded bundle header: $BUNDLE_HEADER"
+          test "$BUNDLE_HEADER" = "c61fbc03"
+          unzip -l "$APK" | grep -q 'lib/arm64-v8a/libhermesvm.so'
+          if unzip -l "$APK" | grep -q 'lib/arm64-v8a/libjsc.so'; then
+            echo "Unexpected JSC runtime found in Hermes APK"
+            exit 1
+          fi
+
+      - name: Run APK on a clean Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: bash .github/scripts/smoke-test-android.sh
+
+      - name: Upload emulator diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: radpa-android-emulator-diagnostics
+          path: |
+            android-emulator-logcat.txt
+            android-emulator-window.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload verified APK
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: radpa-android-release-apk
