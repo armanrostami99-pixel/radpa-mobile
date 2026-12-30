@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Image, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, FlatList, Image, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
@@ -34,6 +35,7 @@ function Field({label,value,onChangeText,placeholder,multiline,keyboardType}:any
 }
 
 export default function App() {
+  const insets = useSafeAreaInsets();
   const [tab,setTab] = useState('home');
   const [ads,setAds] = useState<Ad[]>([]);
   const [mine,setMine] = useState<Ad[]>([]);
@@ -75,6 +77,20 @@ export default function App() {
 
   useEffect(()=>{loadAds(1);},[loadAds]);
   useEffect(()=>{if(tab==='mine')loadMine();},[tab,loadMine]);
+
+  // Keep the app aligned with the website's live database changes (admin edits/deletions included).
+  useEffect(()=>{
+    const refreshVisibleData=()=>{
+      if(AppState.currentState!=='active') return;
+      if(tab==='home') loadAds(1);
+      if(tab==='mine') loadMine();
+    };
+    const subscription=AppState.addEventListener('change',state=>{
+      if(state==='active') refreshVisibleData();
+    });
+    const timer=setInterval(refreshVisibleData,30000);
+    return ()=>{subscription.remove();clearInterval(timer);};
+  },[tab,loadAds,loadMine]);
 
   const openAd = async (ad:Ad) => {
     setSelected(ad);
@@ -161,7 +177,7 @@ export default function App() {
       />
     </View> : null}
 
-    <View style={s.bottomNav}>
+    <View style={[s.bottomNav,{height:64+insets.bottom,paddingBottom:Math.max(insets.bottom,8)+4}]}>
       {[['home','⌕','آگهی‌ها'],['post','＋','ثبت آگهی'],['mine','♙','آگهی‌های من']].map(([v,icon,label])=>
         <Pressable key={v} onPress={()=>setTab(v)} style={s.navItem}>
           <Text style={[s.navIcon,tab===v&&{color:palette.green}]}>{icon}</Text>
