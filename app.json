@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "com.radpa.mobile",
-      "versionCode": 7,
+      "versionCode": 8,
       "predictiveBackGestureEnabled": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/site-hero.png",
