@@ -1,5 +1,8 @@
 name: Build Android APK
 
+permissions:
+  contents: write
+
 on:
   workflow_dispatch:
   push:
@@ -122,6 +125,18 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 900
           script: bash .github/scripts/smoke-test-android.sh
+
+
+      - name: Publish tested APK as a GitHub release
+        id: publish-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p "require('./app.json').expo.version")
+          gh release create "v$VERSION" android/app/build/outputs/apk/release/app-release.apk \
+            --repo "${{ github.repository }}" \
+            --title "Radpa Android v$VERSION" \
+            --notes "Standalone Android APK for Radpa v$VERSION. Built and smoke-tested on an Android emulator."
 
       - name: Upload emulator diagnostics
         if: always()
