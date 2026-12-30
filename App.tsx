@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, FlatList, Image, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
+import { File } from 'expo-file-system';
+import { toJalaali, toGregorian, jalaaliMonthLength } from 'jalaali-js';
 
 const API = 'https://radpa-server.onrender.com/api';
 const OWNED_KEY = 'radpa.mobile.owned-ads.v1';
@@ -15,10 +17,24 @@ const categoryLabel:any = { DOG:'سگ', CAT:'گربه', BIRD:'پرنده', OTHER
 const faDate = (v?:string|null) => v ? new Date(v).toLocaleDateString('fa-IR') : 'ثبت نشده';
 
 async function api<T=any>(path:string, init?:RequestInit):Promise<T> {
-  const response = await fetch(API + path, { ...init, headers:{ Accept:'application/json', ...(init?.headers || {}) } });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.message || 'ارتباط با سرور برقرار نشد.');
-  return data;
+  const attempts = (!init?.method || init.method.toUpperCase()==='GET') ? 3 : 1;
+  let lastError:any;
+  for (let attempt=0; attempt<attempts; attempt++) {
+    try {
+      const response = await fetch(API + path, { ...init, headers:{ Accept:'application/json', ...(init?.headers || {}) } });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.message || 'ارتباط با سرور برقرار نشد.');
+      return data;
+    } catch(error:any) {
+      lastError=error;
+      if (attempt+1<attempts && (error instanceof TypeError || /Network request failed|ConnectException|Failed to connect/i.test(String(error.message)))) {
+        await new Promise(resolve=>setTimeout(resolve,1600*(attempt+1)));
+        continue;
+      }
+      throw error;
+    }
+  }
+  throw lastError || new Error('ارتباط با سرور برقرار نشد.');
 }
 async function createToken() {
   const bytes = await Crypto.getRandomBytesAsync(32);
@@ -125,7 +141,7 @@ export default function App() {
   return <View style={s.screen}>
     <StatusBar barStyle="dark-content"/>
     <View style={s.header}>
-      <View><Text style={s.brand}>ردپا</Text><Text style={s.tagline}>راهی برای پیدا کردن و پیدا شدن</Text></View>
+      <View><Text style={s.brand}>ردپا</Text></View>
       <View style={s.logo}><Image source={require("./assets/site-hero.png")} style={s.logoImage}/></View>
     </View>
     {notice ? <Pressable onPress={()=>setNotice('')} style={s.notice}><Text style={s.noticeText}>{notice}  ×</Text></Pressable> : null}
@@ -223,6 +239,44 @@ function Info({label,value}:{label:string;value:string}) {
   return <View style={s.infoRow}><Text style={s.infoValue}>{value||'—'}</Text><Text style={s.muted}>{label}</Text></View>;
 }
 
+const jalaliMonths=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
+const faDigits=(value:number|string)=>String(value).replace(/\\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
+function JalaliDateField({value,onChange}:{value:string;onChange:(v:string)=>void}) {
+  const now=new Date();
+  const today=toJalaali(now.getFullYear(),now.getMonth()+1,now.getDate());
+  const initial=value ? (()=>{const d=new Date(value);return toJalaali(d.getFullYear(),d.getMonth()+1,d.getDate());})() : today;
+  const [visible,setVisible]=useState(false);
+  const [year,setYear]=useState(initial.jy);
+  const [month,setMonth]=useState(initial.jm);
+  const [picked,setPicked]=useState(initial.jd);
+  const [hasPicked,setHasPicked]=useState(!!value);
+  const first=toGregorian(year,month,1);
+  const offset=(new Date(first.gy,first.gm-1,first.gd).getDay()+1)%7;
+  const days=jalaaliMonthLength(year,month);
+  const move=(delta:number)=>{let y=year,m=month+delta;if(m<1){m=12;y--;}if(m>12){m=1;y++;}setYear(y);setMonth(m);};
+  const choose=(day:number)=>{
+    const g=toGregorian(year,month,day);
+    const date=new Date(g.gy,g.gm-1,g.gd,12,0,0);
+    onChange(date.toISOString());setPicked(day);setHasPicked(true);setVisible(false);
+  };
+  const label=hasPicked?(()=>{const d=new Date(value);const j=toJalaali(d.getFullYear(),d.getMonth()+1,d.getDate());return faDigits(j.jd)+' '+jalaliMonths[j.jm-1]+' '+faDigits(j.jy);})():'انتخاب تاریخ شمسی';
+  return <View style={s.field}>
+    <Text style={s.label}>تاریخ مشاهده (اختیاری)</Text>
+    <Pressable onPress={()=>setVisible(true)} style={[s.input,{justifyContent:'center'}]}><Text style={{textAlign:'right',color:hasPicked?palette.ink:'#9AA7A2',fontSize:13}}>{label}</Text></Pressable>
+    {hasPicked?<Pressable onPress={()=>{onChange('');setHasPicked(false);}}><Text style={{textAlign:'right',color:palette.dark,fontSize:11,marginTop:5}}>حذف تاریخ</Text></Pressable>:null}
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={()=>setVisible(false)}>
+      <View style={s.dateOverlay}><View style={s.dateDialog}>
+        <View style={s.dateTop}><Pressable onPress={()=>move(1)}><Text style={s.dateArrow}>‹</Text></Pressable><Text style={s.dateMonth}>{jalaliMonths[month-1]} {faDigits(year)}</Text><Pressable onPress={()=>move(-1)}><Text style={s.dateArrow}>›</Text></Pressable></View>
+        <View style={s.calendarGrid}>{['ش','ی','د','س','چ','پ','ج'].map((d,i)=><Text key={i} style={s.weekDay}>{d}</Text>)}
+          {Array.from({length:offset},(_,i)=><View key={'blank'+i} style={s.dayCell}/>)}
+          {Array.from({length:days},(_,i)=>i+1).map(day=><Pressable key={day} onPress={()=>choose(day)} style={[s.dayCell,picked===day&&hasPicked&&s.daySelected]}><Text style={[s.dayText,picked===day&&hasPicked&&s.daySelectedText]}>{faDigits(day)}</Text></Pressable>)}
+        </View>
+        <Pressable onPress={()=>setVisible(false)} style={s.dateCancel}><Text style={s.dateCancelText}>بستن</Text></Pressable>
+      </View></View>
+    </Modal>
+  </View>;
+}
+
 function CreateAd({onDone}:{onDone:(id:string,token:string)=>Promise<void>}) {
   const [adType,setAdType]=useState('LOST'),[animalCategory,setAnimalCategory]=useState('CAT');
   const [animalType,setAnimalType]=useState(''),[animalName,setAnimalName]=useState('');
@@ -238,19 +292,19 @@ function CreateAd({onDone}:{onDone:(id:string,token:string)=>Promise<void>}) {
     if(!result.canceled)setPhotos(result.assets.slice(0,3));
   };
   const submit=async()=>{
-    if(!animalType.trim()||!location.trim()||!posterName.trim()||!photos.length){Alert.alert('اطلاعات ناقص','نوع حیوان، محل، نام ثبت‌کننده و حداقل یک عکس لازم است.');return;}
+    if(!animalType.trim()||!location.trim()||!photos.length){Alert.alert('اطلاعات ناقص','نوع حیوان، محل و حداقل یک عکس لازم است.');return;}
     if((contactMethod==='PHONE'&&!phone.trim())||(contactMethod==='TELEGRAM'&&!telegram.trim())||(contactMethod==='BOTH'&&(!phone.trim()||!telegram.trim()))){Alert.alert('اطلاعات تماس ناقص','روش تماس انتخاب‌شده را کامل کن.');return;}
     setSaving(true);
     try{
       const imageUrls:string[]=[];
       for(const photo of photos){
         const form=new FormData();
-        form.append('photo',{uri:photo.uri,name:photo.fileName||'radpa.jpg',type:photo.mimeType||'image/jpeg'} as any);
+        form.append('photo',new File(photo.uri),photo.fileName||'radpa.jpg');
         const uploaded=await api('/uploads/image',{method:'POST',body:form});
         imageUrls.push(uploaded.imageUrl);
       }
       const ownerToken=await createToken();
-      const payload={adType,animalCategory,animalType:animalType.trim(),animalName:animalName.trim(),description:description.trim(),imageUrl:imageUrls[0],imageUrls,location:location.trim(),seenAt:seenAt.trim()?new Date(seenAt.trim()).toISOString():null,posterName:posterName.trim(),contactMethod,phone:phone.trim(),telegram:telegram.trim(),ownerToken};
+      const payload={adType,animalCategory,animalType:animalType.trim(),animalName:animalName.trim(),description:description.trim(),imageUrl:imageUrls[0],imageUrls,location:location.trim(),seenAt:seenAt||null,posterName:posterName.trim(),contactMethod,phone:phone.trim(),telegram:telegram.trim(),ownerToken};
       const result=await api('/ads',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
       await onDone(result.ad.id,ownerToken);
     }catch(e:any){Alert.alert('ثبت آگهی انجام نشد',e.message);}
@@ -270,12 +324,12 @@ function CreateAd({onDone}:{onDone:(id:string,token:string)=>Promise<void>}) {
       <Field label="نام حیوان (اختیاری)" value={animalName} onChangeText={setAnimalName} placeholder="نام حیوان"/>
       <Field label="توضیحات" value={description} onChangeText={setDescription} placeholder="ویژگی‌های ظاهری و نشانه‌های خاص..." multiline/>
       <Field label="محل مشاهده یا گم‌شدن *" value={location} onChangeText={setLocation} placeholder="شهر، محله یا نشانی تقریبی"/>
-      <Field label="تاریخ مشاهده (اختیاری، YYYY-MM-DD)" value={seenAt} onChangeText={setSeenAt} placeholder="2026-12-29"/>
+      <JalaliDateField value={seenAt} onChange={setSeenAt}/>
       <Text style={s.label}>عکس‌ها * (حداکثر ۳ عکس)</Text>
       <View style={s.photoRow}>{photos.map(p=><Image key={p.uri} source={{uri:p.uri}} style={s.photoThumb}/>)}
         <Pressable onPress={choosePhotos} style={s.addPhoto}><Text style={s.plus}>＋</Text><Text style={s.muted}>انتخاب عکس</Text></Pressable>
       </View>
-      <Field label="نام ثبت‌کننده *" value={posterName} onChangeText={setPosterName} placeholder="نام شما"/>
+      <Field label="نام ثبت‌کننده (اختیاری)" value={posterName} onChangeText={setPosterName} placeholder="در صورت تمایل نام خود را وارد کن"/>
       <Text style={s.label}>روش تماس</Text><View style={s.options}>
         {[['PHONE','تلفن'],['TELEGRAM','تلگرام'],['BOTH','هر دو']].map(([v,l])=><Chip key={v} label={l} active={contactMethod===v} onPress={()=>setContactMethod(v)}/>)}
       </View>
@@ -310,6 +364,7 @@ const s=StyleSheet.create({
   button:{backgroundColor:palette.green,borderRadius:13,paddingVertical:14,paddingHorizontal:16,alignItems:'center',marginTop:10},buttonSecondary:{backgroundColor:palette.mint,borderWidth:1,borderColor:'#C7DED2'},
   buttonText:{fontSize:13,fontWeight:'900',color:palette.white},bottomNav:{height:72,paddingBottom:Platform.OS==='android'?7:0,borderTopWidth:1,borderColor:palette.line,backgroundColor:palette.white,flexDirection:'row',justifyContent:'space-around',alignItems:'center'},
   navItem:{alignItems:'center',justifyContent:'center',gap:2,flex:1},navIcon:{fontSize:21,color:palette.muted},navLabel:{fontSize:10,color:palette.muted},
+  dateOverlay:{flex:1,backgroundColor:'rgba(0,0,0,.45)',justifyContent:'center',padding:24},dateDialog:{backgroundColor:palette.white,borderRadius:20,padding:16},dateTop:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginBottom:12},dateArrow:{fontSize:28,color:palette.green,paddingHorizontal:12},dateMonth:{fontSize:16,fontWeight:'900',color:palette.ink},calendarGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'flex-start'},weekDay:{width:'14.2857%',textAlign:'center',paddingVertical:8,color:palette.muted,fontWeight:'800'},dayCell:{width:'14.2857%',height:42,alignItems:'center',justifyContent:'center',borderRadius:12},daySelected:{backgroundColor:palette.green},dayText:{fontSize:13,color:palette.ink},daySelectedText:{color:'#fff',fontWeight:'900'},dateCancel:{alignSelf:'center',padding:10,marginTop:8},dateCancelText:{color:palette.dark,fontWeight:'800'},
   help:{fontSize:12,color:palette.muted,textAlign:'right',marginHorizontal:19,marginTop:4,marginBottom:15},form:{paddingHorizontal:17,paddingTop:4,paddingBottom:30},
   label:{fontSize:12,fontWeight:'800',color:palette.ink,textAlign:'right',marginTop:13,marginBottom:7},options:{flexDirection:'row',flexWrap:'wrap',justifyContent:'flex-start',gap:7},
   field:{marginTop:4},input:{backgroundColor:palette.white,borderWidth:1,borderColor:palette.line,borderRadius:12,paddingHorizontal:13,paddingVertical:12,color:palette.ink,fontSize:13,minHeight:46},
