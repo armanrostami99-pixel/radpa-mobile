@@ -114,7 +114,7 @@ export default function App() {
     </View>
     {notice ? <Pressable onPress={()=>setNotice('')} style={s.notice}><Text style={s.noticeText}>{notice}  ×</Text></Pressable> : null}
 
-    {tab==='home' ? <View style={{flex:1}}>
+    {tab==='home' ? <ScrollView style={{flex:1}} contentContainerStyle={{paddingBottom:12}} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{setRefreshing(true);loadAds(1);}} tintColor={palette.green}/>}>
       <View style={s.hero}>
         <Image source={require("./assets/site-hero.png")} style={s.heroArt}/>
         <View style={s.heroContent}>
@@ -137,13 +137,10 @@ export default function App() {
         </ScrollView>
       </View>
       {loading ? <ActivityIndicator color={palette.green} style={{marginTop:30}}/> :
-        <FlatList data={ads} keyExtractor={a=>a.id} contentContainerStyle={s.list}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{setRefreshing(true);loadAds(1);}} tintColor={palette.green}/>}
-          renderItem={({item})=><AdCard ad={item} onPress={()=>openAd(item)}/>}
-          ListEmptyComponent={<View style={s.empty}><Text style={s.emptyTitle}>آگهی‌ای پیدا نشد</Text><Text style={s.muted}>فیلترها را تغییر بده یا اولین آگهی را ثبت کن.</Text></View>}
-          ListFooterComponent={page<pages?<Button label="نمایش آگهی‌های بیشتر" secondary onPress={()=>loadAds(page+1,true)}/>:<View style={{height:16}}/>}/>
-      }
-    </View> : null}
+        ads.length ? ads.map(item=><AdCard key={item.id} ad={item} onPress={()=>openAd(item)}/>) :
+        <View style={s.empty}><Text style={s.emptyTitle}>آگهی‌ای پیدا نشد</Text><Text style={s.muted}>فیلترها را تغییر بده یا اولین آگهی را ثبت کن.</Text></View>}
+      {page<pages ? <View style={{paddingHorizontal:15,paddingBottom:16}}><Button label="نمایش آگهی‌های بیشتر" secondary onPress={()=>loadAds(page+1,true)}/></View> : <View style={{height:16}}/>}
+    </ScrollView> : null}
 
     {tab==='post' ? <CreateAd onDone={async(id,token)=>{
       const raw=await SecureStore.getItemAsync(OWNED_KEY),saved:Owned[]=raw?JSON.parse(raw):[];
